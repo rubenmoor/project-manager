@@ -6,6 +6,7 @@ import { AddButton, Welcome } from "/add.js";
 import { TaskDiff, useCommit } from "/diff.js";
 import { Affected } from "/affected.js";
 import { Resolve } from "/resolve.js";
+import { nextDecision } from "/decisions.js";
 
 // A text edit sends the text it started from as `base`: the server refuses it if the row changed meanwhile.
 const saver = (op) => (id, field) => (v, base) => post({ op, id, [field]: v, ...(base != null ? { base: { [field]: base } } : {}) });
@@ -608,116 +609,6 @@ function CloseTask({ d, t }) {
     ${error ? html`<span class="err">${error}</span>` : null}</div>`;
 }
 
-// Pending decisions by milestone, the ones holding up the most important work first.
-function impact(d, x) {
-  const waiting = (d.tasksWaiting.get(x.id) || []).filter((t) => t.status === "open");
-  const top = waiting.length ? Math.max(...waiting.map((t) => d.prio(t).value)) : null;
-  const head = d.queue.length ? d.prio(d.task.get(d.queue[0])).value : null;
-  const stalls = waiting.length > 0 && (head === null || top > head);
-  return { waiting, top, stalls, milestone: waiting.length ? d.milestoneOfTask(waiting[0]) : null };
-}
-
-function pendingGroups(d, xs) {
-  const items = xs.map((x) => ({ x, ...impact(d, x) }))
-    .sort((a, b) => (b.stalls - a.stalls) || ((b.top ?? -1e9) - (a.top ?? -1e9)) || (b.waiting.length - a.waiting.length) || a.x.id - b.x.id);
-  const groups = new Map();
-  for (const it of items) {
-    const k = it.milestone ? it.milestone.id : 0;
-    (groups.get(k) || groups.set(k, []).get(k)).push(it);
-  }
-  return groups;
-}
-
-// The pending decision after x in the Decisions list (sign-offs, then questions; or newest first), else the first other one; null if none.
-const newestFirst = (xs) => [...xs].sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id - a.id);
-function nextPending(d, x, newest) {
-  const pending = d.decisions.filter((y) => y.status === "pending");
-  const ids = newest ? newestFirst(pending).map((y) => y.id) : [pending.filter((y) => y.signoff), pending.filter((y) => !y.signoff)]
-    .flatMap((xs) => [...pendingGroups(d, xs).values()].flat().map((it) => it.x.id));
-  const i = ids.indexOf(x.id);
-  return ids.slice(i + 1).concat(ids.slice(0, Math.max(i, 0))).find((id) => id !== x.id) ?? null;
-}
-
-// Every pending decision, newest first, with what the milestone grouping would show inline.
-function PendingNewest({ d, xs }) {
-  return html`<div class="tablewrap"><table><tbody>${newestFirst(xs).map((x) => {
-    const { waiting, top, stalls } = impact(d, x);
-    const ms = [...new Set(waiting.map((t) => d.milestoneOfTask(t)).filter(Boolean))];
-    const by = x.created_by_task != null ? d.task.get(x.created_by_task) : null;
-    return html`<tr>
-      <td style="width:56px"><${Id} kind="decision" id=${x.id} /></td>
-      <td class="subject"><a href=${`#/decision/${x.id}?view=newest`}>${x.subject}</a> ${x.signoff ? html`<span class="tag signoff">${x.signoff}</span>` : null}
-        ${stalls ? html` <span class="tag signoff" title="its tasks have a higher priority than the head of the queue">would run next</span>` : null}
-        ${x.intro ? html`<div class="intro-line">${x.intro}</div>` : null}
-        ${x.options.length ? html`<div class="muted" style="font-size:12px">${x.options.join(" / ")}</div>` : null}
-        <div class="ctx">${ms.length ? html`<span>${ms.map((m, i) => html`${i ? ", " : ""}<${NamedLink} kind="milestone" r=${m} />`)}</span>` : null}
-          ${waiting.length ? html`<span>holds up ${waiting.map((t, i) => html`${i ? ", " : ""}<${TaskLink} t=${t} />`)} (prio ${top})</span>`
-            : html`<span class="muted">holds up nothing</span>`}
-          ${by ? html`<span class="muted">asked by <${TaskLink} t=${by} /></span>` : null}</div></td>
-      <td class="muted" style="width:110px"><${Time} ts=${x.created_at} /></td></tr>`;
-  })}</tbody></table></div>`;
-}
-
-function PendingGroups({ d, xs }) {
-  const groups = pendingGroups(d, xs);
-  return html`${[...groups].map(([k, its]) => html`<h3>${k ? html`<${NamedLink} kind="milestone" r=${d.milestone.get(k)} />` : "No open task waits"}</h3>
-    <div class="tablewrap"><table><tbody>${its.map(({ x, waiting, top, stalls }) => html`<tr>
-      <td style="width:56px"><${Id} kind="decision" id=${x.id} /></td>
-      <td class="subject"><a href=${`#/decision/${x.id}`}>${x.subject}</a> ${x.signoff ? html`<span class="tag signoff">${x.signoff}</span>` : null}
-        ${x.intro ? html`<div class="intro-line">${x.intro}</div>` : null}
-        ${x.options.length ? html`<div class="muted" style="font-size:12px">${x.options.join(" / ")}</div>` : null}</td>
-      <td style="width:200px">${waiting.length ? html`holds up ${waiting.length} task${waiting.length > 1 ? "s" : ""}, prio ${top}` : html`<span class="muted">holds up nothing</span>`}
-        ${stalls ? html`<div><span class="tag signoff" title="its tasks have a higher priority than the head of the queue">would run next</span></div>` : null}</td>
-      <td class="muted" style="width:110px"><${Time} ts=${x.created_at} /></td></tr>`)}</tbody></table></div>`)}`;
-}
-
-// once, decided by a worker, superseded: what keeps a closed decision out of the log or marks it.
-function DecisionTags({ d, x }) {
-  const by = d.supersededBy.get(x.id) || [];
-  return html`${x.kind === "once" && !x.signoff ? html` <span class="tag">once</span>` : null}
-    ${x.decided_by_task != null ? html` <span class="tag">worker's choice</span>` : null}
-    ${by.length ? html` <span class="tag">${by.some((s) => !s.note) ? "superseded" : "partly superseded"} by ${by.map((s) => `d${s.id}`).join(", ")}</span>` : null}`;
-}
-
-export function Decisions({ d, query }) {
-  const [filter, setFilter] = useState("log");
-  const q = new URLSearchParams(query || "");
-  const mid = Number(q.get("milestone")) || null;
-  const newest = q.get("view") === "newest";
-  const ms = mid ? d.milestone.get(mid) : null;
-  if (ms) {
-    const xs = d.milestoneDecisions(ms);
-    return html`<div class="crumbs"><a href="#/decisions">Decisions</a></div>
-      <h1>Pending decisions for <${NamedLink} kind="milestone" r=${ms} /></h1>
-      <div class="sub">The ones its open tasks wait for: the milestone can't finish until they are answered. <a href="#/decisions">All decisions</a></div>
-      ${xs.length ? html`<${PendingGroups} d=${d} xs=${xs} />` : html`<div class="empty">None pending.</div>`}`;
-  }
-  const pending = d.decisions.filter((x) => x.status === "pending");
-  const signoffs = pending.filter((x) => x.signoff), questions = pending.filter((x) => !x.signoff);
-  const allClosed = d.decisions.filter((x) => x.status !== "pending")
-    .sort((a, b) => (b.closed_at || "").localeCompare(a.closed_at || "") || b.id - a.id);
-  const closed = filter === "log" ? allClosed.filter(d.inLog) : allClosed;
-  const list = (xs) => html`<div class="tablewrap"><table><tbody>${xs.map((x) => html`<tr>
-    <td style="width:56px"><${Id} kind="decision" id=${x.id} /></td>
-    <td class="subject"><a href=${`#/decision/${x.id}`}>${x.subject}</a> ${x.signoff ? html`<span class="tag signoff">${x.signoff}</span>` : null}
-      <${DecisionTags} d=${d} x=${x} />
-      ${x.status !== "pending" ? html`<div class="muted" style="font-size:12px"><${InlineMd} text=${x.answer || x.reason} /></div>` : null}</td>
-    <td style="width:110px"><${Pill} status=${x.status} /></td>
-    <td class="muted" style="width:140px">${(d.tasksWaiting.get(x.id) || []).length} task(s)</td>
-    <td class="muted" style="width:110px"><${Time} ts=${x.closed_at || x.created_at} /></td></tr>`)}</tbody></table></div>`;
-  return html`<h1>Decisions</h1>
-    <div class="sub">Answer one on its page, in a Claude session, with <code>pm decide</code> or <code>pm decision answer</code>; <a href="#/reports">an executive summary</a> tells what changed.</div>
-    <div class="tabs"><a class=${"tab" + (newest ? "" : " on")} href="#/decisions">By milestone</a>
-      <a class=${"tab" + (newest ? " on" : "")} href="#/decisions?view=newest">Newest first</a></div>
-    ${newest ? html`<h2>Pending (${pending.length})</h2>${pending.length ? html`<${PendingNewest} d=${d} xs=${pending} />` : html`<div class="empty">None pending.</div>`}`
-      : html`${signoffs.length ? html`<h2>Sign-offs (${signoffs.length})</h2><${PendingGroups} d=${d} xs=${signoffs} />` : null}
-    <h2>Questions (${questions.length})</h2>${questions.length ? html`<${PendingGroups} d=${d} xs=${questions} />` : html`<div class="empty">None pending.</div>`}`}
-    <h2>Closed (${closed.length})</h2>
-    <${Chips} value=${filter} set=${setFilter} options=${[["log", "decision log"], ["all", "all closed"]]} />
-    ${filter === "log" ? html`<div class="sub">Answered lasting decisions nothing fully supersedes, newest first: <code>pm decision list --answered</code>.</div>` : null}
-    ${closed.length ? list(closed) : html`<div class="empty">None yet.</div>`}`;
-}
-
 const KNOWN = new Set(["id", "subject", "status", "options", "body", "intro", "answer", "reason", "created_at", "closed_at",
   "created_by_task", "signoff", "signoff_view", "signoff_plan", "kind", "decided_by_task", "consequences"]);
 
@@ -739,14 +630,13 @@ function Consequences({ text }) {
 }
 
 export function Decision({ d, id, query }) {
-  const newest = new URLSearchParams(query || "").get("view") === "newest";
   const x = d.decision.get(id);
   if (!x) return html`<div class="empty">No decision ${id}.</div>`;
   const waiting = (d.tasksWaiting.get(x.id) || []).filter((t) => d.showArchived || t.status !== "archived");
   const extra = Object.entries(x).filter(([k, v]) => !KNOWN.has(k) && v != null);
   const pending = x.status === "pending";
   const plan = pending && x.signoff_plan != null ? d.plan.get(x.signoff_plan) : null;
-  return html`<div class="crumbs"><a href=${newest ? "#/decisions?view=newest" : "#/decisions"}>Decisions</a></div>
+  return html`<div class="crumbs"><a href="#/decisions">Decisions</a></div>
     <h1>${x.subject}</h1>
     <div class="row sub"><${Pill} status=${x.status} />${x.signoff ? html`<span class="tag signoff">sign-off: ${x.signoff}</span>` : null}
       <span>decision ${x.id} · created ${stamp(x.created_at)}</span>
@@ -764,7 +654,7 @@ export function Decision({ d, id, query }) {
       <div class="sub"><${NamedLink} kind="plan" r=${plan} />: click or press i to edit; it is saved to the plan, and Approve approves the edited version.</div>
       <${EditableBody} text=${plan.body} draft=${`plan:${plan.id}:body`} save=${planSave(d, plan.id, "body")} />`
       : x.signoff_view ? html`<h2>What it approves</h2><div class="card"><${Markdown} text=${x.signoff_view} /></div>` : null}
-    ${pending ? html`<${Resolve} key=${x.id} d=${d} x=${x} next=${nextPending(d, x, newest)} view=${newest ? "?view=newest" : ""} />` : null}
+    ${pending ? html`<${Resolve} key=${x.id} d=${d} x=${x} next=${nextDecision(d, x)} />` : null}
     <h2>Tasks waiting for it (${waiting.length})</h2>
     ${waiting.length ? html`<div class="tablewrap"><${TaskRows} d=${d} tasks=${waiting} /></div>` : html`<div class="empty">None.</div>`}`;
 }

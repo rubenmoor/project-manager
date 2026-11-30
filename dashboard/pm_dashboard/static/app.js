@@ -1,7 +1,8 @@
 import { html, render, useState, useEffect, useMemo, useRef } from "/vendor/preact-htm.js";
 import { index } from "/data.js";
 import { Pill, Elapsed, Time, Worktree } from "/ui.js";
-import { Overview, Queue, Milestones, Milestone, Plan, Task, Decisions, Decision, Runs } from "/views.js";
+import { Overview, Queue, Milestones, Milestone, Plan, Task, Decision, Runs } from "/views.js";
+import { Decisions } from "/decisions.js";
 import { Live } from "/live.js";
 import { MilestoneAdded } from "/add.js";
 import { Reports } from "/reports.js";

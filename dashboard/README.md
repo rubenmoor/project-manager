@@ -62,10 +62,14 @@ One dashboard shows several independent pm projects, each in its own git reposit
   - worker log: new lines fade in
   - worker log always shown, each event with the time pm got it (local, HH:MM:SS; none in logs before pm 57): a box 20 lines high, opened at its end, following it while scrolled there; scroll up for earlier lines (`?log` scrolls to it)
   - diff starts hidden; "show" shows it in full
-- **Decisions**: two tabs for the pending ones
-  - "By milestone": sign-offs and questions by milestone, the ones holding up the most important work first
-  - "Newest first" (`?view=newest`): one list, each row with its milestone, waiting tasks (prio), asking task, "would run next"; "& next" then follows this order
-  - below either tab, closed ones: the decision log (as `pm decision list --answered`) or all; tags for one-offs, workers' own choices, superseded ones; a decision's page shows consequences and supersede links; a pending one is resolved there (below)
+- **Decisions**: one list, filtered, sorted and optionally grouped; defaults: open, most recent first, no groups
+  - status chips: open · decision log (as `pm decision list --answered`) · closed · all
+  - type (questions, sign-offs), milestone (or none: no task waits), holds up (would run next, tasks, nothing), text search
+  - sort: most recent (closed_at, else created_at), oldest, most urgent (would run next, top prio of waiting tasks, count), most tasks held up
+  - group by: milestone, plan, status, type, age (today, this week, this month, older), work tree (with [worktrees]); a decision under each of its groups
+  - kept in the URL and per project in localStorage, restored on return; "reset" back to the defaults; a milestone's "N pending decisions" links `?milestone=<id>`
+  - row: milestones, waiting tasks (prio), asking task, "would run next", tags for one-offs, workers' own choices, superseded ones; a closed one shows its answer
+  - a decision's page shows consequences and supersede links; a pending one is resolved there (below)
 - **Reports**: on top a button per kind, `pm summary request` and `pm report request` (exec tasks, priority 10000); while one is open its button is disabled and links to it; then the custom report form, `pm report ask` (open questions listed with their task); below every report of every kind, newest first
   - custom report: the question quoted, then the one-paragraph answer
   - executive summary: reads the previous one and reports the delta
@@ -86,7 +90,7 @@ Text is edited in place, through pm's own methods; each change is a commit (`pm:
 - Subjects and bodies of milestones, plans and tasks: rendered; Enter or a click shows the Markdown source (CodeMirror, marked "Markdown"); Esc or leaving it saves
 - Priorities: click the number; empty clears it
 - Tasks: done or drop with a note; add milestones (with a queue index, default 0) and tasks (plans come from workers)
-- Pending decisions, on their page, as `pm decision answer|approve|irrelevant`: pick an option or write the answer (Markdown, edited like a body; Esc renders it), one-off, supersedes; Answer or Ctrl-Enter. Sign-offs: Approve; a plan or masterplan sign-off shows the plan editable in place (saved to the plan; Approve then approves the edited version) and "return with feedback…": a Markdown draft, Return closes it as returned and queues the plan's revision. Reject (any sign-off): a one-line optional reason, Enter or Submit, Esc cancels; archives what it approves (`pm decision reject`); a task-queue sign-off also lists its tasks, each with its own reject… "& next" (Ctrl-Shift-Enter): then the next pending decision in the Decisions list order, or the list when none is left. Irrelevant: a reason; drops the open tasks waiting for it.
+- Pending decisions, on their page, as `pm decision answer|approve|irrelevant`: pick an option or write the answer (Markdown, edited like a body; Esc renders it), one-off, supersedes; Answer or Ctrl-Enter. Sign-offs: Approve; a plan or masterplan sign-off shows the plan editable in place (saved to the plan; Approve then approves the edited version) and "return with feedback…": a Markdown draft, Return closes it as returned and queues the plan's revision. Reject (any sign-off): a one-line optional reason, Enter or Submit, Esc cancels; archives what it approves (`pm decision reject`); a task-queue sign-off also lists its tasks, each with its own reject… "& next" (Ctrl-Shift-Enter): then the next pending decision in the Decisions list as last filtered and sorted, or the list when none is left. Irrelevant: a reason; drops the open tasks waiting for it.
 - Unsubmitted input kept: every form and in-place edit is saved to localStorage on each keystroke, per project (`pm-draft:<project>:…`); a reload, a closed tab or a browser crash brings it back prefilled (an add form with a draft opens by itself, an unsaved body edit reopens in its editor); cleared once submitted or saved, or emptied; dropped after 30 days
 - Images in every Markdown editor: paste (Ctrl-V) or drop a screenshot; stored by pm in `pm-images/<sha256[:12]>.<ext>` next to `tasks.sql` (PNG, JPEG, GIF, WebP; ≤ 5 MB), committed, inserted as `![](pm-images/…)`; shown inline, a click opens full size
 - After adding a milestone: add another, or start `pm run` in the terminal (the page says whether it runs)
