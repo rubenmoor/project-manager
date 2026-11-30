@@ -6,7 +6,7 @@ import { AddButton, Welcome } from "/add.js";
 import { TaskDiff, useCommit } from "/diff.js";
 import { Affected } from "/affected.js";
 import { Resolve } from "/resolve.js";
-import { nextDecision } from "/decisions.js";
+import { nextDecision, Neighbours } from "/decisions.js";
 
 // A text edit sends the text it started from as `base`: the server refuses it if the row changed meanwhile.
 const saver = (op) => (id, field) => (v, base) => post({ op, id, [field]: v, ...(base != null ? { base: { [field]: base } } : {}) });
@@ -656,7 +656,8 @@ export function Decision({ d, id, query }) {
       : x.signoff_view ? html`<h2>What it approves</h2><div class="card"><${Markdown} text=${x.signoff_view} /></div>` : null}
     ${pending ? html`<${Resolve} key=${x.id} d=${d} x=${x} next=${nextDecision(d, x)} />` : null}
     <h2>Tasks waiting for it (${waiting.length})</h2>
-    ${waiting.length ? html`<div class="tablewrap"><${TaskRows} d=${d} tasks=${waiting} /></div>` : html`<div class="empty">None.</div>`}`;
+    ${waiting.length ? html`<div class="tablewrap"><${TaskRows} d=${d} tasks=${waiting} /></div>` : html`<div class="empty">None.</div>`}
+    <${Neighbours} d=${d} x=${x} />`;
 }
 
 export function Runs({ d }) {

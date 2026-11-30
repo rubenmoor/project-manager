@@ -101,11 +101,23 @@ function grouped(d, v, xs) {
   return all.filter((g) => g[0] !== null).concat(all.filter((g) => g[0] === null));
 }
 
+// The list as last filtered, sorted and grouped, each decision once.
+const order = (d, v) => [...new Set(grouped(d, v, select(d, v)).flatMap((g) => g[2]))];
+
 // The pending decision to open after answering x: the next one in the list as last filtered, else the first; null if none.
 export function nextDecision(d, x) {
-  const ids = select(d, { ...DEFAULTS, ...saved(), status: "open" }).map((y) => y.id);
+  const ids = order(d, { ...DEFAULTS, ...saved(), status: "open" }).map((y) => y.id);
   const i = ids.indexOf(x.id);
   return ids.slice(i + 1).concat(ids.slice(0, Math.max(i, 0))).find((id) => id !== x.id) ?? null;
+}
+
+// Links to the decisions before and after x in that list; none where it has none, or x isn't in it.
+export function Neighbours({ d, x }) {
+  const xs = order(d, { ...DEFAULTS, ...saved() }), i = xs.findIndex((y) => y.id === x.id);
+  if (i < 0) return null;
+  const link = (label, y) => y ? html`<div>${label}: <a href=${`#/decision/${y.id}`}>${y.subject}</a></div>` : null;
+  const prev = xs[i - 1], next = xs[i + 1];
+  return prev || next ? html`<div class="neighbours">${link("previous decision", prev)}${link("next decision", next)}</div>` : null;
 }
 
 // once, decided by a worker, superseded: what keeps a closed decision out of the log or marks it.
@@ -143,7 +155,7 @@ function Pick({ label, value, set, options }) {
 }
 
 export function Decisions({ d, query }) {
-  const [v, setV] = useState(() => fromQuery(query));
+  const [v, setV] = useState(() => { const n = fromQuery(query); if (query) save(n); return n; });
   const seen = useRef(query);
   if (seen.current !== query) {
     seen.current = query;

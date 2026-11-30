@@ -506,3 +506,4 @@ textarea.runlog { display: block; width: 100%; box-sizing: border-box; margin-to
 .filters { flex-wrap: wrap; gap: 6px 14px; margin: 6px 0 8px; }
 .pick { font-size: 12px; color: var(--ink-2); }
 input.search { width: 160px; }
+.neighbours { margin-top: 28px; padding-top: 12px; border-top: 1px solid var(--border); display: grid; gap: 4px; font-size: 13px; color: var(--ink-2); }
