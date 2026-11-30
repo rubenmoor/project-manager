@@ -50,9 +50,11 @@ function age(x) {
 const STATUS = { open: (x) => x.status === "pending", log: null, closed: (x) => x.status !== "pending", all: () => true };
 
 // The decisions v shows, sorted.
-export function select(d, v) {
+// extra: a decision put in although the filter drops it.
+export function select(d, v, extra = null) {
   const q = v.q.trim().toLowerCase();
   const xs = d.decisions.filter((x) => {
+    if (extra && x.id === extra.id) return false;
     if (!(v.status === "log" ? d.inLog(x) : (STATUS[v.status] || STATUS.open)(x))) return false;
     if (v.type === "questions" && x.signoff || v.type === "signoffs" && !x.signoff) return false;
     if (v.milestone !== "all") {
@@ -65,6 +67,7 @@ export function select(d, v) {
     }
     return !q || [`d${x.id}`, x.subject, x.intro, x.body, x.answer, x.reason].some((s) => s && s.toLowerCase().includes(q));
   });
+  if (extra) xs.push(extra);
   const newest = (a, b) => when(b).localeCompare(when(a)) || b.id - a.id;
   const cmp = {
     recent: newest,
@@ -102,7 +105,7 @@ function grouped(d, v, xs) {
 }
 
 // The list as last filtered, sorted and grouped, each decision once.
-const order = (d, v) => [...new Set(grouped(d, v, select(d, v)).flatMap((g) => g[2]))];
+const order = (d, v, extra) => [...new Set(grouped(d, v, select(d, v, extra)).flatMap((g) => g[2]))];
 
 // The pending decision to open after answering x: the next one in the list as last filtered, else the first; null if none.
 export function nextDecision(d, x) {
@@ -111,10 +114,12 @@ export function nextDecision(d, x) {
   return ids.slice(i + 1).concat(ids.slice(0, Math.max(i, 0))).find((id) => id !== x.id) ?? null;
 }
 
-// Links to the decisions before and after x in that list; none where it has none, or x isn't in it.
+// Links to the decisions before and after x in that list; none where it has none. One the filter drops (just
+// answered, say) sits where it would as a pending one.
 export function Neighbours({ d, x }) {
-  const xs = order(d, { ...DEFAULTS, ...saved() }), i = xs.findIndex((y) => y.id === x.id);
-  if (i < 0) return null;
+  const v = { ...DEFAULTS, ...saved() };
+  let xs = order(d, v), i = xs.findIndex((y) => y.id === x.id);
+  if (i < 0) { xs = order(d, v, { ...x, status: "pending", closed_at: null }); i = xs.findIndex((y) => y.id === x.id); }
   const link = (label, y) => y ? html`<div>${label}: <a href=${`#/decision/${y.id}`}>${y.subject}</a></div>` : null;
   const prev = xs[i - 1], next = xs[i + 1];
   return prev || next ? html`<div class="neighbours">${link("previous decision", prev)}${link("next decision", next)}</div>` : null;

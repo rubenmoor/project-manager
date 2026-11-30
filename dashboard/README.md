@@ -70,7 +70,7 @@ One dashboard shows several independent pm projects, each in its own git reposit
   - kept in the URL and per project in localStorage, restored on return; "reset" back to the defaults; a milestone's "N pending decisions" links `?milestone=<id>`
   - row: milestones, waiting tasks (prio), asking task, "would run next", tags for one-offs, workers' own choices, superseded ones; a closed one shows its answer
   - a decision's page shows consequences and supersede links; a pending one is resolved there (below)
-  - at its bottom, below a rule: previous and next decision in the list as last filtered, sorted and grouped; none shown where there is none or the decision isn't in it
+  - at its bottom, below a rule: previous and next decision in the list as last filtered, sorted and grouped; none shown where there is none; one the filter drops (just answered) sits where it would as a pending one
 - **Reports**: on top a button per kind, `pm summary request` and `pm report request` (exec tasks, priority 10000); while one is open its button is disabled and links to it; then the custom report form, `pm report ask` (open questions listed with their task); below every report of every kind, newest first
   - custom report: the question quoted, then the one-paragraph answer
   - executive summary: reads the previous one and reports the delta
