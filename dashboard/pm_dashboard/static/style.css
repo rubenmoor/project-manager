@@ -408,6 +408,8 @@ del { color: var(--critical); text-decoration: line-through; }
 
 .usage { grid-column: 1 / -1; position: sticky; bottom: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 4px 18px; align-items: center;
   padding: 5px 16px; height: 29px; box-sizing: border-box; font-size: 12px; border-top: 1px solid var(--border); background: var(--surface); }
+.usage .versions { color: var(--muted); font-family: var(--mono); font-size: 11px; white-space: nowrap; cursor: default; }
+.usage .versions .off { color: var(--serious); font-weight: 600; }
 .usage-win { display: inline-flex; gap: 6px; align-items: center; white-space: nowrap; }
 .usage .meter { position: relative; display: inline-block; width: 80px; height: 6px; border-radius: 3px; background: var(--track); }
 .usage .meter > span { display: block; height: 100%; border-radius: 3px; background: var(--good); }

@@ -10,7 +10,8 @@ at /p/<name>/, and a JSON API:
     POST /api/projects   {"op": "add", "path": …} or {"op": "remove", "name": …}
     /api/usage           the account's usage limits, from the newest rate_limit_event in every project's worker logs
     /api/poll?project=<name>  polled by the client: every project's summary, and that project's state version (it
-                         changes with its tasks.sql, git or running log) and running logs' sizes
+                         changes with its tasks.sql, git or running log) and running logs' sizes; the versions of the
+                         pm this dashboard imports and of the `pm` on PATH
   per project, under /p/<name>/:
     api/state            every table, the queue, git HEAD and changed files; or {"error": …}
     api/log/<task>       the task's latest worker log (?run=R: run R's; the task page asks per run) as readable lines, from byte ?from=N on
@@ -26,7 +27,7 @@ at /p/<name>/, and a JSON API:
     file/<path>          such a file (FILE_TYPES): images and video inline, HTML sandboxed, Markdown raw (opened as a
                          page: the client's #/file/<path> renders it); nothing outside the folder or in .git
 """
-import argparse, datetime, errno, json, mimetypes, os, pwd, signal, subprocess, sys, threading, time
+import argparse, datetime, errno, json, mimetypes, os, pwd, re, signal, subprocess, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlsplit
@@ -259,12 +260,38 @@ class Projects:
         return [{"name": w.name, "root": w.root, "saved": w.saved, **w.summary} for w in list(self.watchers.values())]
 
 
+def stored_schema(project):
+    """The schema version tasks.sql is saved in (its PRAGMA line), or None; may differ from the one pm reads it as."""
+    try:
+        with project.db_path.open("rb") as f:
+            m = re.search(rb"PRAGMA user_version = (\d+);", f.read(1024))
+    except OSError:
+        return None
+    return int(m[1]) if m else None
+
+
+PATH_PM = [0, None]
+
+
+def path_pm():
+    """The version of the `pm` on PATH, as `pm --version` prints it (rechecked every minute), or None."""
+    if time.monotonic() - PATH_PM[0] > 60:
+        PATH_PM[0] = time.monotonic()
+        try:
+            out = subprocess.run(["pm", "--version"], capture_output=True, text=True, timeout=10).stdout
+            m = re.match(r"pm (\d+), (.*), database schema (\d+)", out.strip())
+            PATH_PM[1] = m and {"version": int(m[1]), "file": m[2], "schema": int(m[3])}
+        except (OSError, subprocess.SubprocessError):
+            PATH_PM[1] = None
+    return PATH_PM[1]
+
+
 def read_state(project, last_good=None):
     """Everything the client shows, from the working copy of tasks.sql (a running worker's changes included)."""
     head = git_head(project)
     dirty = [l[3:] for l in project.git("status", "--porcelain").splitlines()]
     base = {"root": str(project.root), "db": project.db, "head": head, "dirty": dirty, "read_at": pm.now(),
-            "schema_version": pm.SCHEMA_VERSION, "planning_priority": project.config.get("planning_priority"),
+            "schema_version": pm.SCHEMA_VERSION, "db_schema": stored_schema(project), "planning_priority": project.config.get("planning_priority"),
             "handoff_context": pm.HANDOFF_CONTEXT, "models": project.config.get("models"),
             "worktrees": project.config.get("worktrees") or {}, "holds": {}}
     if not project.db_path.exists():               # written by the first pm command, e.g. adding a milestone
@@ -725,7 +752,8 @@ class Handler(BaseHTTPRequestHandler):
         """Polled by every tab about once a second (a held connection per tab, like server-sent events, runs into the
         browser's ~6 connections per host): the projects' summaries, project w's state version and running logs."""
         ps = self.projects
-        msg = {"pm": pm.VERSION, "projects": ps.list()}
+        msg = {"pm": pm.VERSION, "pm_file": pm.__file__, "schema": pm.SCHEMA_VERSION, "path_pm": path_pm(),
+               "projects": ps.list()}
         if w:
             msg |= {"version": w.version, "log": [{"task": t, "size": n} for t, n in w.log or ()],
                     "runlog": w.project and run_log_key(w.project)}

@@ -57,9 +57,20 @@ function BurnClock({ b }) {
     <circle cx="8" cy="8" r="6.5" /><line class="h" x1="8" y1="8" x2="8" y2="4.5" /><line class="m" x1="8" y1="8" x2="11" y2="8" /></svg>`;
 }
 
-export function UsageLine({ d, version }) {
+// Bottom right: the `pm` on PATH, the schema tasks.sql is saved in, and the pm this dashboard imports; differing ones marked.
+function Versions({ v, db }) {
+  if (!v) return null;
+  const p = v.path, pmOff = p && p.version !== v.pm, dbOff = db != null && db !== v.schema;
+  const title = [p ? `pm ${p.version}: the \`pm\` on PATH (${p.file}), schema ${p.schema}` : "pm ?: no `pm` on PATH",
+    db != null ? `db ${db}: the schema tasks.sql is saved in${dbOff ? `; the dashboard reads schema ${v.schema}` : ""}` : null,
+    `dashboard ${v.pm}: the pm this dashboard imports (${v.file}), schema ${v.schema}`].filter(Boolean).join("\n");
+  return html`<span class="versions" title=${title}>
+    <span class=${pmOff ? "off" : ""}>pm ${p ? p.version : "?"}</span> · ${db != null ? html`<span class=${dbOff ? "off" : ""}>db ${db}</span> · ` : null}<span>dashboard ${v.pm}</span></span>`;
+}
+
+export function UsageLine({ d, version, versions, db }) {
   const u = useUsage(version);
-  if (!d) return null;
+  if (!d) return versions ? html`<footer class="usage"><span class="grow"></span><${Versions} v=${versions} db=${db} /></footer>` : null;
   const e = u && u.event;
   return html`<footer class="usage">
     <span class="muted">Claude usage</span>
@@ -67,5 +78,6 @@ export function UsageLine({ d, version }) {
     <span class="grow"></span>
     ${e ? html`<span class="muted" title="from the last rate_limit_event a pm worker logged">${e.status && e.status !== "allowed" ? html`<b class="err">${e.status}</b> · ` : ""}${e.overage ? "using extra usage · " : ""}limits as of ${ago(e.at)}</span>`
       : u ? html`<span class="muted">limits show after the first <code>pm run</code> worker</span>` : null}
+    <${Versions} v=${versions} db=${db} />
   </footer>`;
 }

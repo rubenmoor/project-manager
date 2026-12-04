@@ -34,6 +34,7 @@ function useState2() {
   const [runlog, setRunlog] = useState(null);
   const [projects, setProjects] = useState(null);
   const [online, setOnline] = useState(true);
+  const [versions, setVersions] = useState(null);
   useEffect(() => {
     let version = null, pmVersion = null, inflight = false, again = false;
     const load = () => {
@@ -47,7 +48,7 @@ function useState2() {
     };
     load();
     // Polled, not a held connection: browsers allow ~6 per host, and every open tab would hold one.
-    let gone = false, timer = null, polling = false, seenProjects = null, seenLog = null, seenRunlog = null;
+    let gone = false, timer = null, polling = false, seenProjects = null, seenLog = null, seenRunlog = null, seenVersions = null;
     const poll = () => {
       polling = true;
       fetch(`/api/poll?project=${encodeURIComponent(PROJECT || "")}`).then((r) => r.json()).then((m) => {
@@ -55,6 +56,8 @@ function useState2() {
         setOnline(true);
         if (pmVersion !== null && m.pm !== pmVersion) return reloadWhenIdle();
         pmVersion = m.pm;
+        const vs = JSON.stringify([m.pm, m.pm_file, m.schema, m.path_pm]);
+        if (vs !== seenVersions) { seenVersions = vs; setVersions({ pm: m.pm, file: m.pm_file, schema: m.schema, path: m.path_pm }); }
         const ps = JSON.stringify(m.projects);
         if (ps !== seenProjects) { seenProjects = ps; setProjects(m.projects); }
         if (PROJECT && !m.projects.some((p) => p.name === PROJECT)) location.href = "/";   // removed
@@ -73,7 +76,7 @@ function useState2() {
     document.addEventListener("visibilitychange", wake);
     return () => { gone = true; clearTimeout(timer); document.removeEventListener("visibilitychange", wake); };
   }, []);
-  return { state, log, runlog, projects, online };
+  return { state, log, runlog, projects, online, versions };
 }
 
 const NAV = [["overview", "Overview"], ["live", "Live"], ["queue", "Queue"], ["tasks", "Tasks"], ["milestones", "Milestones"],
@@ -120,7 +123,7 @@ function Theme() {
 }
 
 function App() {
-  const { state, log, runlog, projects, online } = useState2();
+  const { state, log, runlog, projects, online, versions } = useState2();
   const [r0, setR] = useState(route());
   let r = r0;
   useEffect(() => {
@@ -150,7 +153,7 @@ function App() {
   useEffect(() => { document.title = root ? `${root} - PM Dashboard` : "PM Dashboard"; }, [root]);
   if (!PROJECT) return html`<div class="app"><header class="top">
       <span class="conn ${online ? "" : "off"}"></span><span class="brand">pm</span><span class="grow"></span><${Theme} /></header>
-    <main class="main"><${NoProject} /></main></div>`;
+    <main class="main"><${NoProject} /></main><${UsageLine} versions=${versions} /></div>`;
   return html`<div class="app">
     <header class="top">
       <span class="conn ${online ? "" : "off"}" title=${online ? "live" : "disconnected from pm-dashboard"}></span>
@@ -177,7 +180,7 @@ function App() {
         : !state ? html`<div class="empty">Loading…</div>` : d && View ? html`<${View} d=${d} id=${r.id} query=${r.query} runlog=${runlog} />`
         : d ? html`<div class="empty">No such page.</div>` : null}
     </main>
-    <${UsageLine} d=${d} version=${shown} />
+    <${UsageLine} d=${d} version=${shown} versions=${versions} db=${state && state.db_schema} />
     <${Celebrate} d=${d} />
   </div>`;
 }
