@@ -1,6 +1,7 @@
 import { html, render, useState, useEffect, useMemo, useRef } from "/vendor/preact-htm.js";
 import { index } from "/data.js";
 import { Pill, Elapsed, Time, Worktree } from "/ui.js";
+import { FileView } from "/files.js";
 import { Overview, Queue, Milestones, Milestone, Plan, Task, Decision, Runs } from "/views.js";
 import { Decisions } from "/decisions.js";
 import { Live } from "/live.js";
@@ -15,6 +16,7 @@ import { PROJECT, Switcher, NoProject } from "/projects.js";
 function route() {
   const [path, query] = location.hash.replace(/^#/, "").split("?");
   const parts = path.split("/").filter(Boolean);
+  if (parts[0] === "file") return { page: "file", path: parts.slice(1).map(decodeURIComponent).join("/"), query: query || null };
   return { page: parts[0] || "home", id: parts[1] ? Number(parts[1]) : null, query: query || null };
 }
 
@@ -171,7 +173,8 @@ function App() {
       ${state && state.error ? html`<div class="banner error"><b>${state.error_title || "Can't read the database"}.</b> <pre>${state.error}</pre>
         ${state.last_good ? html`<div class="muted">Showing the last state that could be read.</div>` : null}</div>` : null}
       ${d ? html`<${TrunkDirty} d=${d} />` : null}
-      ${!state ? html`<div class="empty">Loading…</div>` : d && View ? html`<${View} d=${d} id=${r.id} query=${r.query} runlog=${runlog} />`
+      ${r.page === "file" ? html`<${FileView} path=${r.path} />`
+        : !state ? html`<div class="empty">Loading…</div>` : d && View ? html`<${View} d=${d} id=${r.id} query=${r.query} runlog=${runlog} />`
         : d ? html`<div class="empty">No such page.</div>` : null}
     </main>
     <${UsageLine} d=${d} version=${shown} />

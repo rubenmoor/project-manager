@@ -32,7 +32,7 @@ import argparse, collections, contextlib, datetime, fcntl, functools, hashlib, j
 from pathlib import Path
 
 
-VERSION = 120  # bump by one with every commit (AGENTS.md)
+VERSION = 121  # bump by one with every commit (AGENTS.md)
 CONFIG_FILE = "project-manager.toml"
 CONFIG_TEMPLATE = (Path(__file__).parent / CONFIG_FILE).read_text(encoding="utf-8")
 INSTRUCTIONS = Path(__file__).parent / "instructions"
@@ -641,6 +641,7 @@ AGENTS_TEMPLATE = """# AGENTS.md
 
 - Milestones, plans, tasks, decisions: in `{db}`, only through `pm`; never read or edit the file.
 - Not a pm worker (`PM_TASK` unset): run `pm instructions` first.
+- Mention an existing project file as a Markdown link relative to the project folder: `[notes/plan.md](notes/plan.md)`.
 """
 
 

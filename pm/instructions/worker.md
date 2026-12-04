@@ -5,7 +5,7 @@ Before you start, look up what the project decided about what task {id} touches 
 
 Every plan and decision you add gets an intro (`--intro`), for a human who reads nothing else: {intro_rule}.
 
-Refer to a milestone, plan, task or decision by id and full subject, `plan 12: <subject>`: plain in a subject, in backticks in a body, a note or a decision's text.
+Refer to a milestone, plan, task or decision by id and full subject, `plan 12: <subject>`: plain in a subject, in backticks in a body, a note or a decision's text. Mention an existing file of the project as a Markdown link relative to the project folder, `[notes/plan.md](notes/plan.md)`: the dashboard opens it.
 
 Work you find beyond task {id} (a bug, a missing test, a part the plan forgot, cleanup your change makes necessary) is a follow-up task, not part of yours: add it to the plan it belongs to (usually task {id}'s, above), with a body that lets another worker do it without your context (what, where, done when), and no `--priority`; don't add one the plan already lists.
 

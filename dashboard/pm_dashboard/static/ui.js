@@ -1,6 +1,7 @@
 import { html, useState, useEffect, useMemo, useRef } from "/vendor/preact-htm.js";
 import { marked } from "/vendor/marked.js";
 import { ago, stamp, duration, seconds } from "/data.js";
+import { linkFiles, useFiles } from "/files.js";
 
 const escape = (s) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 // Bodies are written by workers: raw HTML in them is shown as text, never run.
@@ -12,15 +13,20 @@ const image = (href, title, text) => {
 };
 marked.use({ gfm: true, breaks: false, renderer: { html: (h) => escape(typeof h === "string" ? h : h.text), image } });
 
-export function Markdown({ text, empty = "No body." }) {
-  const out = useMemo(() => (text && text.trim() ? marked.parse(text) : ""), [text]);
+// base: the folder relative file paths start from (FileView: the file's own), else the project folder.
+export function Markdown({ text, empty = "No body.", base = "" }) {
+  const v = useFiles();
+  const raw = useMemo(() => (text && text.trim() ? marked.parse(text) : ""), [text]);
+  const out = useMemo(() => linkFiles(raw, base), [raw, base, v]);
   if (!out) return html`<div class="empty">${empty}</div>`;
   return html`<div class="md" dangerouslySetInnerHTML=${{ __html: out }}></div>`;
 }
 
 // One line of Markdown (an option, a table cell): emphasis, code and links, no blocks.
 export function InlineMd({ text }) {
-  const out = useMemo(() => marked.parseInline(text || ""), [text]);
+  const v = useFiles();
+  const raw = useMemo(() => marked.parseInline(text || ""), [text]);
+  const out = useMemo(() => linkFiles(raw), [raw, v]);
   return html`<span class="md" dangerouslySetInnerHTML=${{ __html: out }}></span>`;
 }
 

@@ -21,6 +21,10 @@ at /p/<name>/, and a JSON API:
                          executive summary, a resource use report or a custom report through pm (edit.py)
     POST api/image       an image's bytes (pasted or dropped in a Markdown editor): stored, committed; {"path": …}
     pm-images/<file>     the images in Markdown
+    api/files?p=<path>…  which of these paths (relative to the project folder, or absolute inside it) are project files
+                         that Markdown may link: {path: its path relative to the folder, or null}
+    file/<path>          such a file (FILE_TYPES): images and video inline, HTML sandboxed, Markdown raw (opened as a
+                         page: the client's #/file/<path> renders it); nothing outside the folder or in .git
 """
 import argparse, datetime, errno, json, mimetypes, os, pwd, signal, subprocess, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -45,6 +49,9 @@ TABLES = ("milestone", "plan", "task", "decision", "task_decision", "task_prereq
           "resource_use_report", "custom_report", "task_try")
 POLL = 0.5
 DIRTY_POLL = 5
+# Project files Markdown may link (dashboard: path-like words and relative links to a file that exists).
+FILE_TYPES = {".md": "text/markdown", ".html": "text/html", ".htm": "text/html", ".jpg": "image/jpeg",
+              ".jpeg": "image/jpeg", ".png": "image/png", ".gif": "image/gif", ".webp": "image/webp", ".mp4": "video/mp4"}
 CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; "
        "base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 
@@ -646,6 +653,12 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send(400, {"error": "bad task id, offset or run"})
                 lines, end = read_log(w.project, tid, start, rid)
                 return self.send(200, {"task": tid, "lines": lines, "next": end})
+            if path == "/api/files":
+                root = w.project.root.resolve()
+                return self.send(200, {p: (f := project_file(w.project, p)) and f.relative_to(root).as_posix()
+                                       for p in query.get("p", [])[:200]})
+            if w.project and path.startswith("/file/"):
+                return self.project_file(w.project, path[len("/file/"):])
             if w.project and path.startswith(f"/{w.project.images}/"):
                 d = (w.project.root / w.project.images).resolve()
                 f = (w.project.root / path.lstrip("/")).resolve()
@@ -664,6 +677,50 @@ class Handler(BaseHTTPRequestHandler):
             ctype += "; charset=utf-8"
         self.send(200, f.read_bytes(), ctype, cache="/vendor/" in path)
 
+    def project_file(self, project, rel):
+        """GET /p/<name>/file/<path>: a project file Markdown links (project_file). Sandboxed: an HTML page's scripts
+        run in an opaque origin, so they can't call the API. A single byte range, for seeking in a video."""
+        f = project_file(project, unquote(rel))
+        if not f:
+            return self.send(404, {"error": "not found"})
+        ctype = FILE_TYPES[f.suffix.lower()]
+        if ctype == "text/markdown" and self.headers.get("Sec-Fetch-Dest") == "document":
+            name = self.path.split("/")[2]
+            return self.send(302, b"", "text/plain", headers=[("Location", f"/p/{name}/#/file/{rel}")])
+        size = f.stat().st_size
+        start, end = 0, size - 1
+        rng = (self.headers.get("Range") or "").removeprefix("bytes=")
+        if rng and "," not in rng:
+            a, _, b = rng.partition("-")
+            try:
+                start, end = (int(a), min(int(b or size - 1), size - 1)) if a else (max(size - int(b), 0), size - 1)
+            except ValueError:
+                start, end, rng = 0, size - 1, ""
+            if rng and start > end:
+                self.send_response(416)
+                self.send_header("Content-Range", f"bytes */{size}")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+        self.send_response(206 if rng else 200)
+        if ctype.startswith("text/"):
+            ctype += "; charset=utf-8"
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(end - start + 1))
+        self.send_header("Accept-Ranges", "bytes")
+        if rng:
+            self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+        self.send_header("Content-Security-Policy", "sandbox allow-scripts allow-popups allow-forms allow-modals")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Cache-Control", "no-cache")
+        self.end_headers()
+        with f.open("rb") as fh:
+            fh.seek(start)
+            left = end - start + 1
+            while left > 0 and (chunk := fh.read(min(left, 1 << 20))):
+                self.wfile.write(chunk)
+                left -= len(chunk)
+
     def poll(self, w):
         """Polled by every tab about once a second (a held connection per tab, like server-sent events, runs into the
         browser's ~6 connections per host): the projects' summaries, project w's state version and running logs."""
@@ -673,6 +730,19 @@ class Handler(BaseHTTPRequestHandler):
             msg |= {"version": w.version, "log": [{"task": t, "size": n} for t, n in w.log or ()],
                     "runlog": w.project and run_log_key(w.project)}
         self.send(200, msg)
+
+
+def project_file(project, p):
+    """Path p (relative to the project folder, or absolute inside it) → the file, if Markdown may link it; else None."""
+    root = project.root.resolve()
+    try:
+        f = (root / unquote(p) if not p.startswith("/") else Path(p)).resolve()
+        rel = f.relative_to(root)
+    except (ValueError, OSError):
+        return None
+    if not rel.parts or rel.parts[0] == ".git" or f.suffix.lower() not in FILE_TYPES or not f.is_file():
+        return None
+    return f
 
 
 def config_dir():

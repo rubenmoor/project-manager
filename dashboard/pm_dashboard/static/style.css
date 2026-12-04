@@ -507,3 +507,7 @@ textarea.runlog { display: block; width: 100%; box-sizing: border-box; margin-to
 .pick { font-size: 12px; color: var(--ink-2); }
 input.search { width: 160px; }
 .neighbours { margin-top: 28px; padding-top: 12px; border-top: 1px solid var(--border); display: grid; gap: 4px; font-size: 13px; color: var(--ink-2); }
+.file-missing { color: var(--muted); text-decoration: underline dotted; cursor: help; }
+.md video, .file-media { max-width: 100%; max-height: 480px; border-radius: 6px; border: 1px solid var(--grid); }
+.file-view .card { margin-top: 12px; }
+.file-raw { margin-left: 10px; font-size: 12px; }

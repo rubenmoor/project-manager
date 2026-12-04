@@ -15,7 +15,8 @@
 9. **The human's:** milestone add/set/hold/resume, answering decisions, exec tasks, `pm run`. A worker raises a decision instead.
 10. **Commits:** outside `pm run` each command commits `tasks.sql`. A worker stages (`git add`), never commits or pushes.
 11. **Decision log first:** before a task or choice, `pm decision list --answered --grep <word>`; answers are binding until superseded; cite `decision 32: <subject>`.
-12. **Images:** `![](pm-images/<file>)` in Markdown is a file next to `tasks.sql`; look at it with the Read tool. Add one: `pm image add <file>` prints that Markdown.
+12. **Files:** mention an existing project file as a Markdown link relative to the project folder, `[notes/plan.md](notes/plan.md)` (in bodies, notes, decisions, reports, your replies); the dashboard opens it.
+13. **Images:** `![](pm-images/<file>)` in Markdown is a file next to `tasks.sql`; look at it with the Read tool. Add one: `pm image add <file>` prints that Markdown.
 
 ## Commands
 

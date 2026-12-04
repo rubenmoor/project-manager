@@ -111,6 +111,9 @@ Text is edited in place, through pm's own methods; each change is a commit (`pm:
 - Usage limits: the newest `rate_limit_event` in the worker logs (claude's stream-json); as of the last worker's API call, so stale between runs; usage outside pm counts in the % but not in the token totals
 - A task's commit: the one `pm run` made, `task <id>: <subject>`
 - Unreadable `tasks.sql` (mid-merge, hand edit): the error, plus the last state that could be read
+- Project files in all rendered Markdown: path-like words (`notes/plan.md`, inline code too) and relative links/images become links, only if the file exists in the project folder (`api/files`, batched); extensions .md, .html, .jpg/.jpeg/.png/.gif/.webp, .mp4; a missing link target: dotted plain text
+  - `.md` opens in the dashboard (`#/file/<path>`, rendered; its links relative to its own folder); others in a new tab (`file/<path>`); `![](clip.mp4)`: a video player
+  - `file/<path>` refuses paths outside the project folder, in `.git`, or of other types; served sandboxed (an HTML page's scripts can't reach the API); byte ranges for video
 - Security: binds 127.0.0.1; checks Host (and Origin for writes); writes need a JSON body (images: an image body); CSP without inline scripts; HTML in Markdown is shown as text
 
 ## Code
