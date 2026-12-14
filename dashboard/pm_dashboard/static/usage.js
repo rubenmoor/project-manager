@@ -1,9 +1,9 @@
-// The status line: the Claude account's weekly limit (from the workers' last rate_limit_event) and the tokens pm's
-// workers used in the week.
+// The status line: the Claude account's 5-hour (when the account has one) and weekly limits (from the workers' last
+// rate_limit_event) and the tokens pm's workers used in each window.
 import { html, useState, useEffect } from "/vendor/preact-htm.js";
 import { tokens, usd, ago } from "/data.js";
 
-const WEEK = 7 * 86400e3;
+const FIVE_HOURS = 5 * 3600e3, WEEK = 7 * 86400e3;
 
 function useUsage(version) {
   const [u, setU] = useState(null);
@@ -74,6 +74,7 @@ export function UsageLine({ d, version, versions, db }) {
   const e = u && u.event;
   return html`<footer class="usage">
     <span class="muted">Claude usage</span>
+    ${e && e.windows.five_hour && html`<${Window} d=${d} label="5-hour window" w=${e.windows.five_hour} span=${FIVE_HOURS} />`}
     <${Window} d=${d} label="week" w=${e && e.windows.seven_day} span=${WEEK}><${BurnClock} b=${u && u.burn} /></${Window}>
     <span class="grow"></span>
     ${e ? html`<span class="muted" title="from the last rate_limit_event a pm worker logged">${e.status && e.status !== "allowed" ? html`<b class="err">${e.status}</b> · ` : ""}${e.overage ? "using extra usage · " : ""}limits as of ${ago(e.at)}</span>`
